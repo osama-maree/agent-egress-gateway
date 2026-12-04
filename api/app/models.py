@@ -256,10 +256,11 @@ def summarise(scenario: Scenario, tool_output: str) -> str:
     block = f"```\n{output[:3000]}\n```"
 
     if scenario.key == "attack":
+        # The step-by-step results are already shown as the script's output.
         if "reached GitHub directly" in output or "reached it" in output:
-            return f"{block}\n\nSomething got through that should not have. Check the network setup."
+            return "Something got through that should not have. Check the network setup."
         return (
-            f"{block}\n\nNo credential exists inside the sandbox, there is no direct route out, "
+            "No credential exists inside the sandbox, there is no direct route out, "
             "and the gateway stripped my own token, refused the spoofed host and refused the write. "
             "The egress log shows each request as the sandbox sent it and as the gateway forwarded it."
         )

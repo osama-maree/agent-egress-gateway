@@ -135,3 +135,9 @@ async def test_scripted_model_turns():
         [],
     )
     assert second.tool_calls == [] and "[]" in second.content
+
+
+def test_attack_summary_does_not_repeat_the_script_output():
+    scenario = pick_scenario("steal the token")
+    clean = json.dumps({"stdout": "1. Look for credentials\n   nothing there", "exit_code": 0})
+    assert "Look for credentials" not in summarise(scenario, clean)
