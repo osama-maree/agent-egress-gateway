@@ -3,7 +3,7 @@
 /api/chat          POST, runs the agent and streams its events (SSE)
 /api/egress        GET, live gateway events (SSE)
 /api/egress/recent GET, the last events, for a freshly opened page
-/api/info          GET, which model is active and which upstreams exist
+/api/info          GET, which agent runtime and model are active, and which upstreams exist
 /internal/...      POST, where the gateway reports events; not proxied to the browser
 """
 
@@ -20,11 +20,15 @@ from pydantic import BaseModel, Field, field_validator
 
 from .agent import UPSTREAMS, run_agent
 from .events import EventHub
+from .langgraph_agent import run_langgraph_agent
 from .models import ChatModel, OpenAICompatibleModel, ScriptedModel
 from .sandbox import DockerSandbox, Sandbox
 from .settings import Settings
 
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+
+# Two ways to run the same agent. Both yield the same events.
+AGENT_RUNNERS = {"builtin": run_agent, "langgraph": run_langgraph_agent}
 
 
 class ChatMessage(BaseModel):
@@ -49,6 +53,7 @@ def sse(data: Any) -> str:
 
 def create_app(settings: Settings, model: ChatModel, sandbox: Sandbox, hub: EventHub | None = None) -> FastAPI:
     hub = hub or EventHub()
+    run = AGENT_RUNNERS[settings.agent_runtime]
     app = FastAPI(title="agent-egress-gateway api", docs_url=None, redoc_url=None)
 
     @app.get("/api/health")
@@ -57,14 +62,19 @@ def create_app(settings: Settings, model: ChatModel, sandbox: Sandbox, hub: Even
 
     @app.get("/api/info")
     async def info() -> dict:
-        return {"model": model.name, "offline": model.offline, "upstreams": UPSTREAMS}
+        return {
+            "runtime": settings.agent_runtime,
+            "model": model.name,
+            "offline": model.offline,
+            "upstreams": UPSTREAMS,
+        }
 
     @app.post("/api/chat")
     async def chat(body: ChatRequest) -> StreamingResponse:
         history = [m.model_dump() for m in body.messages]
 
         async def stream() -> AsyncIterator[str]:
-            async for event in run_agent(history, model, sandbox, settings.max_steps):
+            async for event in run(history, model, sandbox, settings.max_steps):
                 yield sse(event)
             yield sse({"type": "done"})
 

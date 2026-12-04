@@ -66,6 +66,7 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      AGENT_RUNTIME: ${AGENT_RUNTIME:-builtin}
     volumes:
       # Used to `docker exec` into the sandbox. See the security notes in the README.
       - /var/run/docker.sock:/var/run/docker.sock

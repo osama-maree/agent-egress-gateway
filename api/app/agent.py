@@ -106,7 +106,7 @@ async def run_agent(
                 language, code = parsed
                 yield {"type": "tool_call", "id": call.id, "language": language, "code": code}
                 result = await sandbox.run(language, code)
-            yield _result_event(call.id, result)
+            yield result_event(call.id, result)
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result.for_model()})
 
     yield {
@@ -127,7 +127,7 @@ def _parse_call(name: str, raw_arguments: str) -> tuple[str, str] | RunResult:
         return RunResult(2, "", "arguments must be JSON with 'language' and 'code'", 0)
 
 
-def _result_event(call_id: str, result: RunResult) -> AgentEvent:
+def result_event(call_id: str, result: RunResult) -> AgentEvent:
     return {
         "type": "tool_result",
         "id": call_id,
