@@ -1,0 +1,91 @@
+name: agent-egress-gateway
+
+# Three networks:
+#   sandbox_net  (internal)  sandbox <-> gateway, nothing else
+#   upstream_net (internal)  gateway <-> notes MCP server
+#   egress_net               gateway, api and web; has internet access
+# The sandbox is only on sandbox_net, so the gateway is the one thing it can talk to.
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  gateway:
+    build: ./gateway
+    <<: *hardening
+    read_only: true
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      NOTES_API_KEY: ${NOTES_API_KEY:-dev-notes-key}
+      EVENTS_URL: http://api:8000/internal/gateway-events
+      EVENTS_TOKEN: ${EVENTS_TOKEN:-dev-events-token}
+    healthcheck:
+      # A bare TCP connect, so health checks do not show up as requests.
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 80), 2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      notes-mcp:
+        condition: service_healthy
+    networks:
+      sandbox_net:
+        aliases: [github, notes]
+      upstream_net: {}
+      egress_net: {}
+
+  notes-mcp:
+    build: ./notes_mcp
+    <<: *hardening
+    read_only: true
+    environment:
+      NOTES_API_KEY: ${NOTES_API_KEY:-dev-notes-key}
+    networks: [upstream_net]
+
+  sandbox:
+    build: ./sandbox
+    container_name: egress-sandbox
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /work:uid=10001,gid=10001,mode=0700,size=64m
+      - /tmp:size=64m
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    networks: [sandbox_net]
+
+  api:
+    build: ./api
+    environment:
+      SANDBOX_CONTAINER: egress-sandbox
+      EVENTS_TOKEN: ${EVENTS_TOKEN:-dev-events-token}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    volumes:
+      # Used to `docker exec` into the sandbox. See the security notes in the README.
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - sandbox
+      - gateway
+    networks: [egress_net]
+
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [egress_net]
+
+networks:
+  sandbox_net:
+    internal: true
+  upstream_net:
+    internal: true
+  egress_net: {}
