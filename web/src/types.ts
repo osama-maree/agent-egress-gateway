@@ -38,6 +38,7 @@ export interface Upstream {
 }
 
 export interface Info {
+  runtime: "builtin" | "langgraph";
   model: string;
   offline: boolean;
   upstreams: Upstream[];

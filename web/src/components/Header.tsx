@@ -62,12 +62,22 @@ export function Header({ info, status }: { info: Info | null; status: StreamStat
             <Chip size="small" variant="outlined" label={upstream.host} sx={{ fontFamily: monoFont }} />
           </Tooltip>
         ))}
+        {info && (
+          <Tooltip title="How the agent loop runs. Set with AGENT_RUNTIME.">
+            <Chip
+              size="small"
+              color="secondary"
+              variant="outlined"
+              label={info.runtime === "langgraph" ? "LangGraph" : "built-in loop"}
+              sx={{ ml: 1 }}
+            />
+          </Tooltip>
+        )}
         <Chip
           size="small"
           color="secondary"
           variant="outlined"
           label={info ? (info.offline ? "scripted model" : info.model) : "model"}
-          sx={{ ml: 1 }}
         />
         <StatusDot status={status} />
       </Stack>
