@@ -69,6 +69,13 @@ jobs:
           working-directory: web
           browser: chrome
 
+      - name: Switch the api to the LangGraph runtime
+        run: |
+          AGENT_RUNTIME=langgraph docker compose up -d --wait api
+          curl -fsS http://localhost:8080/api/info | grep -q '"runtime":"langgraph"'
+      - name: End-to-end tests on LangGraph
+        run: pytest tests/integration/test_end_to_end.py -v
+
       - name: Stack logs
         if: failure()
         run: docker compose logs --no-color
