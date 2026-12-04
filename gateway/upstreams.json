@@ -1,0 +1,13 @@
+{
+  "github": {
+    "base_url": "https://api.github.com",
+    "methods": ["GET", "HEAD"],
+    "auth": { "header": "Authorization", "scheme": "Bearer", "secret_env": "GITHUB_TOKEN" },
+    "headers": { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
+  },
+  "notes": {
+    "base_url": "http://notes-mcp:8000",
+    "methods": ["GET", "POST", "DELETE"],
+    "auth": { "header": "X-API-Key", "secret_env": "NOTES_API_KEY" }
+  }
+}
