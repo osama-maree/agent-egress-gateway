@@ -41,6 +41,7 @@ To configure anything, copy `.env.example` to `.env`:
 | `NOTES_API_KEY` | gateway, notes-mcp | Key the notes MCP server requires. Defaults to a local value. |
 | `EVENTS_TOKEN` | gateway, api | Lets the gateway report request events to the api. |
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | api | Any OpenAI-compatible chat completions endpoint with tool calling (OpenAI, OpenRouter, Ollama, vLLM). Leave `LLM_MODEL` empty for the scripted model. |
+| `AGENT_RUNTIME` | api | `builtin` (default) or `langgraph`. See [Two agent runtimes](#two-agent-runtimes). |
 
 For a local Ollama server, for example: `LLM_BASE_URL=http://host.docker.internal:11434/v1` and `LLM_MODEL`
 set to a model that supports tool calls.
@@ -62,6 +63,28 @@ The model gets one tool, `run_in_sandbox(language, code)`. The api runs that cod
 sends the output back to the model, and repeats until the model answers. Chat events and gateway events are
 streamed to the browser over server-sent events.
 
+### Two agent runtimes
+
+The loop exists twice, and `AGENT_RUNTIME` picks one:
+
+- **`builtin`**, the default: a short hand-written loop in `api/app/agent.py`. No framework, every step in
+  plain sight.
+- **`langgraph`**: the same agent as a [LangGraph](https://github.com/langchain-ai/langgraph) graph in
+  `api/app/langgraph_agent.py`. A `model` node and a `ToolNode` take turns until the model stops asking for
+  tools. `run_in_sandbox` is a LangChain tool that returns the run result as an artifact, and
+  `ChatModelAdapter` exposes the existing model layer as a LangChain chat model, so both runtimes work with the
+  same providers, including the offline scripted model.
+
+Both use the same prompt and tool and yield the same events, so the UI doesn't change. The agent tests run
+against both, and a test checks that they produce identical events. The sandbox and the gateway are the same
+either way: the isolation does not depend on how the agent is written.
+
+```bash
+AGENT_RUNTIME=langgraph docker compose up -d
+```
+
+The header in the UI shows which runtime is active.
+
 One request, step by step:
 
 ```mermaid
@@ -82,7 +105,7 @@ sequenceDiagram
 | `sandbox` | `sandbox_net` (internal) | Runs agent code. Read-only root filesystem, all capabilities dropped, non-root user, memory, CPU and process limits. |
 | `gateway` | `sandbox_net`, `upstream_net`, `egress_net` | The allowlist, and the only place upstream credentials exist. |
 | `notes-mcp` | `upstream_net` (internal) | Example MCP server built with the official Python SDK. Requires `X-API-Key`. |
-| `api` | `egress_net` | Agent loop, model adapters, SSE streams. |
+| `api` | `egress_net` | Agent loop (built-in or LangGraph), model adapters, SSE streams. |
 | `web` | `egress_net` | The UI, served by nginx on `127.0.0.1:8080`. |
 
 `sandbox_net` and `upstream_net` are Docker `internal` networks, so they have no route to the internet. The
@@ -160,7 +183,7 @@ CI runs all of the above on every push (`.github/workflows/ci.yml`).
 gateway/     egress proxy (aiohttp)
 sandbox/     runner image and the mcp-call helper
 notes_mcp/   example MCP server
-api/         agent loop, model adapters, SSE (FastAPI)
+api/         agent loop (built-in and LangGraph), model adapters, SSE (FastAPI)
 web/         UI (React, TypeScript, MUI) and Cypress tests
 tests/       integration tests against the running stack
 ```
