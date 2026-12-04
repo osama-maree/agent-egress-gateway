@@ -64,6 +64,7 @@ def test_gateway_events_rejected_when_no_token_is_configured(sandbox):
 
 def test_info_reports_model_and_upstreams(client):
     info = client.get("/api/info").json()
+    assert info["runtime"] == "builtin"
     assert info["offline"] is True
     assert {u["host"] for u in info["upstreams"]} == {"github", "notes"}
 
@@ -74,3 +75,18 @@ async def test_hub_delivers_to_subscribers(hub):
         assert await queue.get() == {"id": 1}
     hub.publish({"id": 2})  # no subscribers left; must not raise
     assert [e["id"] for e in hub.recent()] == [1, 2]
+
+
+def test_langgraph_runtime_serves_the_same_stream(sandbox):
+    client = TestClient(create_app(Settings(agent_runtime="langgraph"), ScriptedModel(), sandbox))
+
+    assert client.get("/api/info").json()["runtime"] == "langgraph"
+    resp = client.post("/api/chat", json={"messages": [{"role": "user", "content": "List my notes"}]})
+    assert [e["type"] for e in read_sse(resp.text)] == ["assistant", "tool_call", "tool_result", "assistant", "done"]
+
+
+def test_agent_runtime_setting():
+    assert Settings.from_env({}).agent_runtime == "builtin"
+    assert Settings.from_env({"AGENT_RUNTIME": " LangGraph "}).agent_runtime == "langgraph"
+    with pytest.raises(ValueError, match="AGENT_RUNTIME"):
+        Settings.from_env({"AGENT_RUNTIME": "something-else"})
