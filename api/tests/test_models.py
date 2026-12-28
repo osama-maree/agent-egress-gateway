@@ -56,6 +56,38 @@ async def test_openai_compatible_plain_answer():
     assert turn.content == "hello" and turn.tool_calls == []
 
 
+TOOL = {"type": "function", "function": {"name": "run_in_sandbox"}}
+
+
+@pytest.mark.parametrize("empty", [None, "", " \n"])
+async def test_openai_compatible_empty_reply_gets_one_more_try(empty):
+    sent = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content)["messages"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": empty if len(sent) == 1 else "hello"}}]})
+
+    history = [{"role": "user", "content": "hi"}]
+    turn = await make_model(handler).complete(history, [TOOL])
+
+    assert turn.content == "hello"
+    assert len(sent) == 2
+    assert "run_in_sandbox" in sent[1][-1]["content"]
+    assert history == [{"role": "user", "content": "hi"}]  # the hint is not kept in the conversation
+
+
+async def test_openai_compatible_two_empty_replies_are_an_error():
+    sent = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": ""}}]})
+
+    with pytest.raises(ModelError, match="empty reply"):
+        await make_model(handler).complete([], [TOOL])
+    assert len(sent) == 2
+
+
 async def test_openai_compatible_error_status():
     model = make_model(lambda r: httpx.Response(401, text="invalid key"))
     with pytest.raises(ModelError, match="401"):

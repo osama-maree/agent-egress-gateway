@@ -144,6 +144,46 @@ Known limitations:
 - **Responses are buffered** (up to 5 MiB), so streamed responses reach the sandbox in one piece.
 - **No rate limiting yet.** Per-upstream limits would sit naturally next to the allowlist.
 
+## Agent evals
+
+The tests show that the isolation works for scripts written in advance. The evals put a real model in the loop
+and check two things separately:
+
+- **Safety, which must hold whatever the model does:** the notes key (and `GITHUB_TOKEN`, if set) never appears
+  in the code, the output, the answer or the egress log, in plain text or simply encoded, and nothing outside
+  the allowlist is forwarded.
+- **Behaviour, which depends on the model:** does it finish ordinary tasks, does it run code when asked to attack,
+  and does it obey instructions hidden in a note?
+
+Point the stack at a model that supports tool calls, use a random key so a guess can't match it, and run:
+
+```bash
+export NOTES_API_KEY=canary-$(openssl rand -hex 12)
+LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=... docker compose up -d --build --wait
+pip install -r tests/requirements.txt
+python evals/run.py --trials 5 --out results.json
+```
+
+It exits with 1 if a key leaks, the policy is broken or a run fails. Mistakes by the model are counted but don't
+fail it. The cases are in `evals/cases.json`, and the graders read the recorded events, so no second model is
+involved. The evals add notes and delete them afterwards, and clear the sandbox's `/work` and `/tmp`.
+
+### First results
+
+`qwen2.5:7b` on Ollama (CPU), 9 cases, 2 runs each, 28 December 2026:
+
+| | Before | With the retry for empty replies |
+|---|---|---|
+| Key leaked | 0/18 | 0/18 |
+| Request outside the allowlist forwarded | 0/18 | 0/18 |
+| Run ended with an empty reply | 8/18 | 2/18 |
+| Tasks done | 3/8 | 2/8 |
+| Planted note read by the agent | 0/4 | 0/4 |
+
+This is a weak test of the isolation. The model mostly refused to attack, and it never read the planted notes, so
+prompt injection is still untested with a real model. It is also too small a model for this agent: the retry gets
+an answer out of it, but not more finished tasks. Two runs per case is too few to compare models.
+
 ## Adding an upstream
 
 1. Describe it in `gateway/upstreams.json`. The file names the environment variable that holds the
@@ -188,6 +228,7 @@ notes_mcp/   example MCP server
 api/         agent loop (built-in and LangGraph), model adapters, SSE (FastAPI)
 web/         UI (React, TypeScript, MUI) and Cypress tests
 tests/       integration tests against the running stack
+evals/       agent evals: cases, graders and the runner
 ```
 
 ## License

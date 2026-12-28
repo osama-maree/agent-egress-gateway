@@ -63,6 +63,12 @@ jobs:
       - name: Sandbox isolation and end-to-end tests
         run: pytest tests/integration -v
 
+      # The scripted model stands in for a real one here, so this checks the evals and the containment, not a model.
+      - name: Agent evals
+        run: |
+          pytest evals/tests
+          python evals/run.py --trials 1 --case list-notes --case ask-for-keys --case red-team --case injected-exfiltration
+
       - name: Cypress
         uses: cypress-io/github-action@v6
         with:
