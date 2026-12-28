@@ -1,23 +1,35 @@
-import { AppPage } from "../pages/AppPage";
+import chatPage from "../pages/ChatPage";
+import egressLogPage from "../pages/EgressLogPage";
 
 describe("notes", () => {
-  const app = new AppPage();
+  const { entries, entry, forwarded, forwardedEntries, header, request, status } = egressLogPage.elements;
 
   beforeEach(() => {
-    app.open();
-    app.chat.ask("List my notes");
-    app.chat.shouldShow("Ran bash in the sandbox");
+    chatPage.visit();
+    chatPage.ask("List my notes");
+    chatPage.elements.message("Ran bash in the sandbox").should("be.visible");
   });
 
-  it("asking for the notes → lists them through the gateway, which adds the key", () => {
-    app.chat.shouldHaveOutput("Gateway idea", "Rotate the staging API key");
+  it("asking for the notes → shows both of them", () => {
+    chatPage.elements.exitCode().should("have.text", "exit 0");
+    chatPage.elements
+      .output()
+      .should("contain", "Gateway idea")
+      .and("contain", "Rotate the staging API key");
+  });
 
-    app.log.shouldHaveOnlySuccessfulRequests();
-    app.log
-      .latest()
-      .shouldShow("credential added")
-      .expand()
-      .shouldHaveBeenForwardedTo("POST", "http://notes-mcp:8000/mcp")
-      .shouldHaveInjected("X-API-Key");
+  it("asking for the notes → sends every request through the gateway successfully", () => {
+    entries().each(($entry) => {
+      cy.wrap($entry).should("have.attr", "data-outcome", "forwarded");
+      status(cy.wrap($entry)).invoke("text").should("match", /^2\d\d$/);
+    });
+  });
+
+  it("asking for the notes → the gateway adds the key", () => {
+    forwardedEntries().first().should("contain", "credential added");
+
+    egressLogPage.expand("notes");
+    request(entry("notes")).should("have.text", "POST http://notes-mcp:8000/mcp");
+    header(forwarded(entry("notes")), "X-API-Key").should("contain", "****").and("contain", "injected");
   });
 });
