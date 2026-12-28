@@ -8,12 +8,17 @@ describe("notes", () => {
     chatPage.assertions.scriptRan("bash");
   });
 
-  it("lists notes through the gateway and shows the injected key", () => {
+  it("shows both notes", () => {
     chatPage.assertions.exitCodeIs(0);
-    chatPage.assertions.outputContains("Gateway idea");
+    chatPage.assertions.outputContains("Gateway idea", "Rotate the staging API key");
+  });
 
-    egressLogPage.assertions.latestForwardedContains("notes", "credential added");
-    egressLogPage.actions.toggleEntry("notes");
-    egressLogPage.assertions.entryContains("notes", "Forwarded by the gateway", "injected");
+  it("sends every request through the gateway, which adds the key", () => {
+    egressLogPage.assertions.everyRequestSucceeded();
+    egressLogPage.assertions.entryContains("notes", "credential added");
+
+    egressLogPage.actions.expandEntry("notes");
+    egressLogPage.assertions.wasForwardedTo("notes", "POST http://notes-mcp:8000/mcp");
+    egressLogPage.assertions.headerIsInjected("notes", "X-API-Key");
   });
 });
