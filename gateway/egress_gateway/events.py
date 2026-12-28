@@ -20,14 +20,20 @@ log = logging.getLogger(__name__)
 
 Event = dict[str, Any]
 
+# Words that may precede a credential and are safe to show.
+AUTH_SCHEMES = frozenset({"basic", "bearer", "digest", "negotiate", "token"})
+
 
 def mask_secret(value: str) -> str:
     """Hide a credential while keeping it recognisable.
 
     ``Bearer ghp_abcdefghijklmnop`` becomes ``Bearer ghp_****``. Short values
-    are hidden completely.
+    are hidden completely. Only a known scheme is kept: in ``session=abc; id=1``
+    the part before the space is itself a secret.
     """
-    scheme, sep, secret = value.partition(" ") if " " in value else ("", "", value)
+    scheme, sep, secret = value.partition(" ")
+    if scheme.lower() not in AUTH_SCHEMES:
+        scheme, sep, secret = "", "", value
     shown = secret[:4] if len(secret) >= 12 else ""
     return f"{scheme}{sep}{shown}****"
 

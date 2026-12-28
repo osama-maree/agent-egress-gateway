@@ -11,7 +11,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping
+from typing import Any, Mapping
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,22 @@ class Upstream:
         return method.upper() in self.methods
 
 
+def _parse_base_url(alias: str, value: Any) -> str:
+    parts = urlsplit(value) if isinstance(value, str) else None
+    if parts is None or parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise ValueError(f"upstream '{alias}': base_url must be an http(s) URL with a host, not {value!r}")
+    if parts.query or parts.fragment:
+        raise ValueError(f"upstream '{alias}': base_url must not have a query or fragment")
+    return value.rstrip("/")
+
+
+def _parse_methods(alias: str, value: Any) -> frozenset[str]:
+    # A bare string would be read letter by letter: "GET" -> {"G", "E", "T"}.
+    if not isinstance(value, list) or not value or not all(isinstance(m, str) and m for m in value):
+        raise ValueError(f"upstream '{alias}': methods must be a non-empty list of strings, not {value!r}")
+    return frozenset(m.upper() for m in value)
+
+
 def parse_upstreams(raw: Mapping[str, Mapping]) -> dict[str, Upstream]:
     upstreams: dict[str, Upstream] = {}
     for alias, spec in raw.items():
@@ -54,8 +71,8 @@ def parse_upstreams(raw: Mapping[str, Mapping]) -> dict[str, Upstream]:
         key = alias.lower()
         upstreams[key] = Upstream(
             alias=key,
-            base_url=spec["base_url"].rstrip("/"),
-            methods=frozenset(m.upper() for m in spec.get("methods", ["GET"])),
+            base_url=_parse_base_url(alias, spec.get("base_url")),
+            methods=_parse_methods(alias, spec.get("methods", ["GET"])),
             credential=credential,
             extra_headers=dict(spec.get("headers", {})),
         )

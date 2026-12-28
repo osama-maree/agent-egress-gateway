@@ -17,12 +17,15 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import time
 import uuid
 from typing import Iterable, Mapping
+from urllib.parse import unquote
 
-from aiohttp import ClientError, ClientSession, ClientTimeout, web
+from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
 from multidict import CIMultiDict
+from yarl import URL
 
 from .config import Upstream
 from .events import Event, EventSink, mask_secret
@@ -30,6 +33,10 @@ from .events import Event, EventSink, mask_secret
 # The sandbox has no real credentials, but it can still try to send a guessed
 # or stolen one. None of these leave the gateway as sent.
 CREDENTIAL_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie", "x-api-key"})
+
+# Some frameworks let these replace the request method, which would turn an
+# allowed GET into a DELETE after the allowlist check.
+METHOD_OVERRIDE_HEADERS = frozenset({"x-http-method", "x-http-method-override", "x-method-override"})
 
 # Headers that describe the connection to the gateway, not the request itself.
 HOP_BY_HOP = frozenset(
@@ -86,7 +93,7 @@ def build_upstream_headers(
         lowered = name.lower()
         if lowered in HOP_BY_HOP:
             continue
-        if lowered in blocked:
+        if lowered in blocked or lowered in METHOD_OVERRIDE_HEADERS:
             stripped.append(name)
             continue
         headers.add(name, value)
@@ -101,6 +108,31 @@ def build_upstream_headers(
             headers[upstream.credential.header] = value
             injected = upstream.credential.header
     return headers, stripped, injected
+
+
+def _has_parent_segment(path: str) -> bool:
+    """True if a server could read ``..`` in the path, however it is encoded."""
+    while (decoded := unquote(path)) != path:
+        path = decoded
+    # Some servers treat "\\" as a separator and drop ";params" from a segment.
+    return any(segment.split(";", 1)[0] == ".." for segment in re.split(r"[/\\]", path))
+
+
+def build_upstream_url(upstream: Upstream, path_qs: str) -> URL | None:
+    """The URL to request, or None if it falls outside the configured base URL."""
+    base = URL(upstream.base_url)
+    try:
+        url = URL(upstream.base_url + path_qs)  # also resolves "." and ".." segments
+        if url.origin() != base.origin():
+            return None
+    except ValueError:
+        return None
+    prefix = base.raw_path.rstrip("/")
+    if prefix:
+        inside = url.raw_path == prefix or url.raw_path.startswith(prefix + "/")
+        if not inside or _has_parent_segment(url.raw_path):
+            return None
+    return url
 
 
 def _elapsed_ms(started: float) -> int:
@@ -147,16 +179,21 @@ async def handle(request: web.Request) -> web.StreamResponse:
             request, event, started, 405, f"{request.method} is not allowed for '{alias}'"
         )
 
+    # Request this exact URL object, so what was checked is what is sent.
+    url = build_upstream_url(upstream, request.path_qs)
+    if url is None:
+        return await _reject(
+            request, event, started, 403, f"path is outside the configured base URL for '{alias}'"
+        )
+
     try:
         body = await request.read()
     except web.HTTPRequestEntityTooLarge:
         return await _reject(request, event, started, 413, "request body is larger than 1 MiB")
 
     headers, stripped, injected = build_upstream_headers(request.headers, upstream, request.app[ENV])
-    # path_qs always starts with "/", so the path can never change the host.
-    url = upstream.base_url + request.path_qs
     event.update(
-        upstream_url=url,
+        upstream_url=str(url),
         stripped_headers=stripped,
         injected_header=injected,
         forwarded_headers=describe_headers(headers, sensitive),
@@ -202,7 +239,11 @@ def create_app(
     app[ENV] = dict(os.environ if env is None else env)
 
     async def client_session(app: web.Application):
-        app[SESSION] = ClientSession(timeout=ClientTimeout(total=upstream_timeout))
+        # The session is shared by all requests. The default jar would store an
+        # upstream's Set-Cookie and attach it to later ones.
+        app[SESSION] = ClientSession(
+            timeout=ClientTimeout(total=upstream_timeout), cookie_jar=DummyCookieJar()
+        )
         yield
         await app[SESSION].close()
         await sink.close()

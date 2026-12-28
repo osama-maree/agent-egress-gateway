@@ -73,6 +73,8 @@ services:
     depends_on:
       - sandbox
       - gateway
+    pids_limit: 256
+    mem_limit: 512m
     networks: [egress_net]
 
   web:
