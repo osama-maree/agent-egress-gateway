@@ -62,6 +62,8 @@ function HeaderList({ headers, stripped = [], injected }: HeaderListProps) {
             </Box>
             <Box
               component="dd"
+              data-testid="egress-header"
+              data-header={name.toLowerCase()}
               sx={{
                 m: 0,
                 minWidth: 0,
@@ -81,9 +83,9 @@ function HeaderList({ headers, stripped = [], injected }: HeaderListProps) {
   );
 }
 
-function Column({ title, children }: { title: string; children: ReactNode }) {
+function Column({ title, testId, children }: { title: string; testId: string; children: ReactNode }) {
   return (
-    <Box sx={{ minWidth: 0 }}>
+    <Box data-testid={testId} sx={{ minWidth: 0 }}>
       <Typography variant="overline" color="text.secondary" component="h3" sx={{ fontSize: "0.65rem" }}>
         {title}
       </Typography>
@@ -137,7 +139,7 @@ export function EgressEntry({ event, defaultOpen = false }: { event: EgressEvent
         {(event.stripped_headers?.length ?? 0) > 0 && (
           <Chip size="small" variant="outlined" color="error" label="stripped" sx={{ display: { xs: "none", sm: "inline-flex" } }} />
         )}
-        <Chip size="small" color={tone} label={label} sx={{ minWidth: 44 }} />
+        <Chip data-testid="egress-entry-status" size="small" color={tone} label={label} sx={{ minWidth: 44 }} />
         <Typography variant="caption" color="text.secondary" sx={{ width: 64, textAlign: "right", flexShrink: 0 }}>
           {event.duration_ms ?? "–"} ms
         </Typography>
@@ -159,13 +161,16 @@ export function EgressEntry({ event, defaultOpen = false }: { event: EgressEvent
             </Typography>
           )}
           <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ "& > *": { flex: 1 } }}>
-            <Column title="Sent by the sandbox">
+            <Column title="Sent by the sandbox" testId="egress-entry-received">
               <HeaderList headers={event.received_headers} stripped={event.stripped_headers} />
             </Column>
-            <Column title={event.forwarded_headers ? "Forwarded by the gateway" : "Not forwarded"}>
+            <Column title={event.forwarded_headers ? "Forwarded by the gateway" : "Not forwarded"} testId="egress-entry-forwarded">
               {event.forwarded_headers ? (
                 <>
-                  <Typography sx={{ fontFamily: monoFont, fontSize: "0.74rem", color: "text.secondary", mb: 0.5, overflowWrap: "anywhere" }}>
+                  <Typography
+                    data-testid="egress-entry-request"
+                    sx={{ fontFamily: monoFont, fontSize: "0.74rem", color: "text.secondary", mb: 0.5, overflowWrap: "anywhere" }}
+                  >
                     {event.method} {event.upstream_url}
                   </Typography>
                   <HeaderList headers={event.forwarded_headers} injected={event.injected_header} />

@@ -10,7 +10,8 @@ export const assertions = {
 
   exitCodeIs: (code: number) => cy.get(byTestId(testIds.exitCode)).should("have.text", `exit ${code}`),
 
-  outputContains: (text: string) => cy.get(byTestId(testIds.output)).should("contain", text),
+  outputContains: (...lines: string[]) =>
+    lines.forEach((line) => cy.get(byTestId(testIds.output)).should("contain", line)),
 
   agentSays: (text: string) => cy.contains(byTestId(testIds.message), text, { timeout: ANSWER_TIMEOUT }).should("exist"),
 };
