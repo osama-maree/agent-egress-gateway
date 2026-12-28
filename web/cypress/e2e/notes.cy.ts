@@ -1,19 +1,19 @@
-import chatPage from "../pages/ChatPage";
-import egressLogPage from "../pages/EgressLogPage";
+import { chatPage } from "../pages/chat";
+import { egressLogPage } from "../pages/egress-log";
 
 describe("notes", () => {
   beforeEach(() => {
-    chatPage.visit();
-    chatPage.ask("List my notes");
-    chatPage.elements.message("Ran bash in the sandbox").should("be.visible");
+    chatPage.actions.visit();
+    chatPage.actions.ask("List my notes");
+    chatPage.assertions.scriptRan("bash");
   });
 
   it("lists notes through the gateway and shows the injected key", () => {
-    chatPage.elements.exitCode().should("have.text", "exit 0");
-    chatPage.elements.output().should("contain", "Gateway idea");
+    chatPage.assertions.exitCodeIs(0);
+    chatPage.assertions.outputContains("Gateway idea");
 
-    egressLogPage.elements.forwardedEntries().first().should("contain", "notes").and("contain", "credential added");
-    egressLogPage.toggle("notes");
-    egressLogPage.elements.entry("notes").should("contain", "Forwarded by the gateway").and("contain", "injected");
+    egressLogPage.assertions.latestForwardedContains("notes", "credential added");
+    egressLogPage.actions.toggleEntry("notes");
+    egressLogPage.assertions.entryContains("notes", "Forwarded by the gateway", "injected");
   });
 });

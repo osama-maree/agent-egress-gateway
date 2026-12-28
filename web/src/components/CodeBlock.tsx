@@ -9,13 +9,15 @@ interface Props {
   maxHeight?: number;
   sx?: SxProps<Theme>;
   label?: string;
+  testId?: string;
 }
 
-export function CodeBlock({ children, wrap = false, maxHeight = 280, sx, label }: Props) {
+export function CodeBlock({ children, wrap = false, maxHeight = 280, sx, label, testId }: Props) {
   return (
     <Box
       component="pre"
       aria-label={label}
+      data-testid={testId}
       sx={[
         {
           m: 0,

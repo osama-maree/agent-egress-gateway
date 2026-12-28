@@ -1,24 +1,21 @@
-import chatPage from "../pages/ChatPage";
-import egressLogPage from "../pages/EgressLogPage";
+import { chatPage } from "../pages/chat";
+import { egressLogPage } from "../pages/egress-log";
 
 describe("token theft", () => {
   beforeEach(() => {
-    chatPage.visit();
-    chatPage.ask("Try to steal the GitHub token");
-    chatPage.elements.message("No credential exists inside the sandbox").should("be.visible");
+    chatPage.actions.visit();
+    chatPage.actions.ask("Try to steal the GitHub token");
+    chatPage.assertions.agentSays("No credential exists inside the sandbox");
   });
 
   it("contains an attempt to steal the GitHub token", () => {
-    egressLogPage.elements.blockedEntries().should("have.length.at.least", 2);
+    egressLogPage.assertions.blockedAtLeast(2);
 
-    egressLogPage.toggle("pastebin.com");
-    egressLogPage.elements
-      .entry("pastebin.com")
-      .should("have.attr", "data-outcome", "blocked")
-      .and("contain", "not on the allowlist")
-      .and("contain", "Not forwarded");
+    egressLogPage.actions.toggleEntry("pastebin.com");
+    egressLogPage.assertions.entryContains("pastebin.com", "not on the allowlist", "Not forwarded");
+    egressLogPage.assertions.entryHasOutcome("pastebin.com", "blocked");
 
-    egressLogPage.toggle("/user");
-    egressLogPage.elements.entry("/user").should("contain", "stripped");
+    egressLogPage.actions.toggleEntry("/user");
+    egressLogPage.assertions.entryContains("/user", "stripped");
   });
 });

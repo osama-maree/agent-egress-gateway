@@ -29,6 +29,7 @@ function ResultChip({ result, running }: { result?: ToolResult; running: boolean
       variant="outlined"
       color={result.exit_code === 0 ? "success" : "error"}
       label={`exit ${result.exit_code}`}
+      data-testid="tool-run-exit-code"
     />
   );
 }
@@ -39,7 +40,7 @@ export function ToolRun({ item, running }: { item: ToolItem; running: boolean })
   const output = result ? [result.stdout, result.stderr].filter(Boolean).join("\n").trimEnd() : "";
 
   return (
-    <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, bgcolor: surface.raised, p: 1.25 }}>
+    <Box data-testid="tool-run" sx={{ border: 1, borderColor: "divider", borderRadius: 2, bgcolor: surface.raised, p: 1.25 }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: showCode || result ? 1 : 0 }}>
         <TerminalRoundedIcon fontSize="small" sx={{ color: "secondary.main" }} />
         <Typography variant="body2" sx={{ fontWeight: 500, mr: "auto" }}>
@@ -63,7 +64,7 @@ export function ToolRun({ item, running }: { item: ToolItem; running: boolean })
         </CodeBlock>
       </Collapse>
       {result && (
-        <CodeBlock label="output" wrap maxHeight={240} sx={{ color: result.exit_code === 0 ? "text.primary" : "error.light" }}>
+        <CodeBlock label="output" testId="tool-run-output" wrap maxHeight={240} sx={{ color: result.exit_code === 0 ? "text.primary" : "error.light" }}>
           {output || "(no output)"}
         </CodeBlock>
       )}

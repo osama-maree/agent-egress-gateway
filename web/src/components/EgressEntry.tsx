@@ -102,6 +102,7 @@ export function EgressEntry({ event, defaultOpen = false }: { event: EgressEvent
   return (
     <Box
       component="li"
+      data-testid="egress-entry"
       data-outcome={event.outcome}
       sx={{
         listStyle: "none",
@@ -116,6 +117,7 @@ export function EgressEntry({ event, defaultOpen = false }: { event: EgressEvent
       <ButtonBase
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
+        data-testid="egress-entry-toggle"
         sx={{ width: "100%", justifyContent: "flex-start", textAlign: "left", px: 1.5, py: 1, gap: 1.25, borderRadius: 2 }}
       >
         <Box sx={{ fontFamily: monoFont, fontSize: "0.72rem", fontWeight: 500, color: "text.secondary", width: 52, flexShrink: 0 }}>

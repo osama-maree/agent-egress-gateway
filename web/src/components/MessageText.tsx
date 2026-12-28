@@ -17,7 +17,7 @@ export function MessageText({ text, muted = false }: { text: string; muted?: boo
   if (last < text.length) parts.push({ code: false, value: text.slice(last) });
 
   return (
-    <Stack spacing={1}>
+    <Stack spacing={1} data-testid="agent-message">
       {parts
         .filter((part) => part.value.trim())
         .map((part, index) =>

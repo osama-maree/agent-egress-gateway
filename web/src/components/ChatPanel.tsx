@@ -49,6 +49,7 @@ function EmptyState({ onPick, disabled }: { onPick: (text: string) => void; disa
         {SUGGESTIONS.map((suggestion) => (
           <Button
             key={suggestion.text}
+            data-testid="chat-suggestion"
             variant="outlined"
             color={suggestion.danger ? "error" : "inherit"}
             startIcon={suggestion.icon}

@@ -18,7 +18,7 @@ const STATUS_LABEL: Record<StreamStatus, string> = {
 function StatusDot({ status }: { status: StreamStatus }) {
   const color = status === "live" ? "success.main" : "warning.main";
   return (
-    <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }} aria-label={`event stream ${STATUS_LABEL[status]}`}>
+    <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }} aria-label={`event stream ${STATUS_LABEL[status]}`} data-testid="stream-status">
       <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: color, boxShadow: (t) => `0 0 0 3px ${alpha(t.palette.success.main, status === "live" ? 0.15 : 0)}` }} />
       <Typography variant="caption" color="text.secondary">
         {STATUS_LABEL[status]}
