@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from egress_gateway.config import Credential, load_upstreams, parse_upstreams
 from egress_gateway.events import mask_secret
 
@@ -40,3 +42,24 @@ def test_mask_secret():
     assert mask_secret("notes-key-abcdefgh") == "note****"
     assert mask_secret("short") == "****"
     assert mask_secret("Bearer short") == "Bearer ****"
+    assert mask_secret("bearer ghp_abcdefghijklmnop") == "bearer ghp_****"
+
+
+def test_mask_secret_only_keeps_known_schemes():
+    assert mask_secret("session=supersecret12345; csrf=abcdef") == "sess****"
+    assert mask_secret("supersecret12345 Bearer") == "supe****"
+
+
+@pytest.mark.parametrize("methods", ["GET", [], None, [""], [1], {"GET": True}])
+def test_rejects_invalid_methods(methods):
+    with pytest.raises(ValueError, match="'x'.*methods"):
+        parse_upstreams({"x": {"base_url": "http://x", "methods": methods}})
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    ["", "api.example.com", "ftp://x", "http://", "http:///path", "https://x?a=1", "https://x#a", None],
+)
+def test_rejects_invalid_base_url(base_url):
+    with pytest.raises(ValueError, match="'x'.*base_url"):
+        parse_upstreams({"x": {"base_url": base_url}})

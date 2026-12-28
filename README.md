@@ -119,11 +119,13 @@ What the setup guarantees, each point covered by a test:
 - **No direct route out.** The sandbox cannot reach the internet (by name or by IP), the api, or the notes
   server. The gateway is the only thing it can talk to.
 - **Allowlist by host and method.** `github` accepts GET and HEAD, `notes` accepts POST. Anything else gets
-  a 403 or 405 from the gateway and never leaves it.
+  a 403 or 405 from the gateway and never leaves it. Method override headers are dropped.
 - **The sandbox cannot bring its own credential.** `Authorization`, `Proxy-Authorization`, `Cookie`,
   `X-API-Key` and the upstream's own auth header are dropped before the real one is added.
 - **The path cannot change the destination.** The gateway joins the configured base URL with the request
-  path, so `//evil.example` or `@evil.example` in a path still goes to the configured host.
+  path, so `//evil.example` or `@evil.example` in a path still goes to the configured host. If the base URL
+  has a path, such as `/v1/readonly`, a request that climbs out of it with `..` gets a 403.
+- **Upstream cookies are not kept.** They are neither passed to the sandbox nor sent with later requests.
 - **Redirects are not followed**, so an upstream cannot bounce the credential to a host of its choosing.
 - **Logs never contain a full secret.** Credential values in events are cut to their first four
   characters.

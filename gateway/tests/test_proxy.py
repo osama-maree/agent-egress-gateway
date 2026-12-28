@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -160,6 +161,90 @@ async def test_does_not_follow_redirects(gateway, seen):
 async def test_drops_upstream_cookies(gateway):
     resp = await gateway.get("/", headers={"Host": "github"})
     assert "Set-Cookie" not in resp.headers
+
+
+async def test_does_not_replay_upstream_cookies(aiohttp_client, upstream, seen, sink):
+    # A host name, not 127.0.0.1: aiohttp's default cookie jar ignores IP addresses.
+    config = make_config(f"http://localhost:{upstream.port}")
+    client = await aiohttp_client(create_app(config, sink, env={}))
+
+    for _ in range(2):
+        resp = await client.get("/", headers={"Host": "github"})
+        assert resp.status == 200
+
+    assert len(seen) == 2
+    assert all("Cookie" not in request["headers"] for request in seen)
+
+
+async def test_strips_method_override_headers(gateway, seen, sink):
+    names = ["X-HTTP-Method", "X-HTTP-Method-Override", "X-Method-Override"]
+    resp = await gateway.get("/", headers={"Host": "github", **dict.fromkeys(names, "DELETE")})
+
+    assert resp.status == 200
+    assert not set(names) & set(seen[0]["headers"])
+    assert sorted(sink.events[0]["stripped_headers"]) == names
+
+
+@pytest.fixture
+async def scoped_gateway(aiohttp_client, upstream, sink):
+    config = make_config(str(upstream.make_url("/v1/readonly")))
+    return await aiohttp_client(create_app(config, sink, env={"GITHUB_TOKEN": TOKEN}))
+
+
+async def send_raw(client, target: str) -> bytes:
+    """Send a request target exactly as written; HTTP clients would normalise it."""
+    reader, writer = await asyncio.open_connection(client.host, client.port)
+    writer.write(f"GET {target} HTTP/1.1\r\nHost: github\r\nConnection: close\r\n\r\n".encode())
+    await writer.drain()
+    response = await reader.read()
+    writer.close()
+    return response
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "/../../admin",
+        "/%2e%2e/%2E%2e/admin",
+        "/../readonly-not/admin",
+        "/..%2fadmin",
+        "/..%5cadmin",
+        "/%252e%252e/admin",
+        "/..;x=1/admin",
+    ],
+)
+async def test_path_cannot_leave_the_base_url_prefix(scoped_gateway, seen, sink, target):
+    response = await send_raw(scoped_gateway, target)
+
+    assert response.startswith(b"HTTP/1.1 403")
+    assert seen == []
+    assert sink.events[0]["outcome"] == "blocked"
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        ("/", "/v1/readonly/"),
+        ("/items?q=../x", "/v1/readonly/items?q=../x"),
+        ("/a/../items", "/v1/readonly/items"),
+        ("/a%2Fb/v1..v2", "/v1/readonly/a%2Fb/v1..v2"),
+    ],
+)
+async def test_paths_inside_the_base_url_prefix_still_work(scoped_gateway, seen, sink, target, expected):
+    response = await send_raw(scoped_gateway, target)
+
+    assert response.startswith(b"HTTP/1.1 200")
+    assert seen[0]["path"] == expected
+    assert sink.events[0]["upstream_url"].endswith(expected)
+
+
+@pytest.mark.parametrize("target", [".evil.example/x", "@evil.example/x", ":1@evil.example/x"])
+async def test_target_without_a_leading_slash_cannot_change_the_host(gateway, seen, sink, target):
+    response = await send_raw(gateway, target)
+
+    assert response.startswith((b"HTTP/1.1 400", b"HTTP/1.0 400", b"HTTP/1.1 403"))
+    assert seen == []
+    assert not any(event["outcome"] == "forwarded" for event in sink.events)
 
 
 async def test_rejects_large_body(gateway, seen, sink):
