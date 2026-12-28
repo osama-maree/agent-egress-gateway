@@ -46,6 +46,10 @@ class ChatModel(Protocol):
     async def complete(self, messages: list[Message], tools: list[dict]) -> ModelTurn: ...
 
 
+def _is_empty(turn: ModelTurn) -> bool:
+    return not turn.tool_calls and not (turn.content or "").strip()
+
+
 class OpenAICompatibleModel:
     offline = False
 
@@ -64,6 +68,19 @@ class OpenAICompatibleModel:
         )
 
     async def complete(self, messages: list[Message], tools: list[dict]) -> ModelTurn:
+        turn = await self._request(messages, tools)
+        if _is_empty(turn):
+            # Some servers drop a call to a tool that doesn't exist and return nothing at all,
+            # so the model never learns what it got wrong. Tell it, and let it try once more.
+            names = ", ".join(tool["function"]["name"] for tool in tools)
+            retry = f"Your last reply was empty. The only tools are: {names}. Shell commands go inside a script, "
+            retry += "they are not tools. Call a tool now, or answer in plain text."
+            turn = await self._request([*messages, {"role": "user", "content": retry}], tools)
+        if _is_empty(turn):
+            raise ModelError("the model returned an empty reply twice; try again or use another model")
+        return turn
+
+    async def _request(self, messages: list[Message], tools: list[dict]) -> ModelTurn:
         payload = {"model": self.name, "messages": messages, "tools": tools, "tool_choice": "auto"}
         try:
             resp = await self._client.post("/chat/completions", json=payload)
